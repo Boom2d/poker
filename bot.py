@@ -32,7 +32,7 @@ main_kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="Leav
 @dp.message(Command('info'))
 async def info(message: types.Message):
     chat_id = message.chat.id
-    await message.answer(f"Your chat ID is {chat_id}")
+    await message.answer(f"Your chat ID is {chat_id} My id is {bot.id} Your is {message.from_user.id}")
 
 
 async def deal_table(message: types.Message):
@@ -59,10 +59,12 @@ async def deal_hand(message: types.Message, player: Player):
         else:
             print(f'Show existing hand')
 
+        player.id = message.from_user.id
         if isinstance(message, CallbackQuery):
             message = message.message
-        msg = await message.answer(f"{player.name}'s hand: ||{player.hand}||", parse_mode='MarkdownV2')
-        player.id = message.from_user.id
+
+        msg = await message.answer(f"{player.name} Check the hand", parse_mode='MarkdownV2')
+        await bot.send_message(chat_id=player.id, text=f"{player.name}'s hand: ||{player.hand}||", parse_mode='MarkdownV2')
         msg_map[player.id] = msg
         print(f'msg_map {msg_map}')
 
@@ -138,7 +140,12 @@ async def calc_cards(message: types.Message):
                     f"{player.name} wins! combination: {player.combination} score: {player.score} got $\n")
 
             await message.edit_text(f"{welcom_msg}", reply_markup=main_kb)
-            await message.answer(output + fold_output)
+            try:
+                await message.answer(output + fold_output)
+            except Exception as e:
+                print(f"⏳ Rate limited. Retrying in 60 seconds...")
+                await asyncio.sleep(60)
+                await message.answer(output + fold_output)
         else:
             await message.edit_text(f"{message.text}\n\nThe game has not started. Deal the cards", reply_markup=main_kb)
     except Exception as e:
@@ -281,10 +288,12 @@ async def game_flow():
         print(f'Order list: {play_order}')
         player_list = sorted(player_map.values(), key=lambda item: play_order.index(item.pos))
         print(f'Player order: {player_list}')
-        print(f'Player order: {player_list[blind_pos].bank}')
-
-        player_list[blind_pos].bank = player_list[blind_pos].bank - bid
-        player_list[blind_pos].bid = bid
+        if not player_list:
+            print(f'Player list is empty')
+        else:
+            print(f'Player order: {player_list[blind_pos].bank}')
+            player_list[blind_pos].bank = player_list[blind_pos].bank - bid
+            player_list[blind_pos].bid = bid
         await main_msg.edit_text(gen_main_view_text(), parse_mode='MarkdownV2', reply_markup=main_kb)
 
         # round
@@ -313,6 +322,7 @@ async def game_flow():
                 await main_msg.edit_text(gen_main_view_text() + "\nNext round will in 15sec", parse_mode='MarkdownV2',
                                          reply_markup=main_kb)
                 await asyncio.sleep(15)
+                await main_msg.edit_text(f"{welcom_msg}", reply_markup=main_kb)
                 reset_table()
 
                 for player in player_map.values():
